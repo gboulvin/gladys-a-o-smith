@@ -3,177 +3,531 @@
   "type": "device",
   "name": "A. O. Smith",
   "description": {
-    "en": "A. O. Smith Wi-Fi water heaters: target temperature, mode, heating state, vacation",
-    "fr": "Intégration A. O. Smith pour Gladys Assistant.",
-    "de": "A. O. Smith-Integration für Gladys Assistant.",
-    "es": "Integración de A. O. Smith para Gladys Assistant."
+    "en": "A. O. Smith Wi-Fi water heaters: target temperature, mode, hot water, vacation",
+    "fr": "Chauffe-eau Wi-Fi A. O. Smith : température, mode, eau chaude et vacances",
+    "de": "A. O. Smith WLAN-Warmwasserbereiter: Temperatur, Modus, Warmwasser, Urlaub",
+    "es": "Calentadores Wi-Fi A. O. Smith: temperatura, modo, agua caliente y vacaciones"
   },
   "version": "1.0.0",
   "docker_image": "ghcr.io/gboulvin/gladys-a-o-smith:1.0.0",
   "gladys_version": ">=5.1.0",
   "cover_image": "https://raw.githubusercontent.com/gboulvin/gladys-a-o-smith/main/cover.png",
   "categories": ["appliances", "energy"],
-  "transports": ["local", "cloud"],
+  "transports": ["cloud"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Getting started",
+        "fr": "Pour commencer",
+        "de": "Erste Schritte",
+        "es": "Primeros pasos"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Sign in with the account of the A. O. Smith mobile app: your Wi-Fi water heaters are found automatically.",
+        "fr": "Connectez-vous avec le compte de l'application mobile A. O. Smith : vos chauffe-eau Wi-Fi sont trouvés automatiquement.",
+        "de": "Melden Sie sich mit dem Konto der A. O. Smith-App an: Ihre WLAN-Warmwasserbereiter werden automatisch gefunden.",
+        "es": "Inicie sesión con la cuenta de la app móvil de A. O. Smith: sus calentadores Wi-Fi se encuentran automáticamente."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://www.home-assistant.io/integrations/aosmith/",
+          "label": {
+            "en": "Home Assistant documentation",
+            "fr": "Documentation Home Assistant",
+            "de": "Home-Assistant-Dokumentation",
+            "es": "Documentación de Home Assistant"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "email",
+      "type": "string",
+      "label": {
+        "en": "Email",
+        "fr": "E-mail",
+        "de": "E-Mail",
+        "es": "Correo electrónico"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "description": {
+        "en": "Email of your A. O. Smith account.",
+        "fr": "E-mail de votre compte A. O. Smith.",
+        "de": "E-Mail Ihres A. O. Smith-Kontos.",
+        "es": "Correo de su cuenta de A. O. Smith."
+      },
+      "placeholder": {
+        "en": "you@example.com",
+        "fr": "vous@exemple.fr",
+        "de": "sie@beispiel.de",
+        "es": "usted@ejemplo.es"
+      },
+      "required": true
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+      "key": "password",
+      "type": "secret",
+      "label": {
+        "en": "Password",
+        "fr": "Mot de passe",
+        "de": "Passwort",
+        "es": "Contraseña"
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
+      "description": {
+        "en": "Password of your A. O. Smith account.",
+        "fr": "Mot de passe de votre compte A. O. Smith.",
+        "de": "Passwort Ihres A. O. Smith-Kontos.",
+        "es": "Contraseña de su cuenta de A. O. Smith."
+      },
+      "required": true
     },
     {
       "key": "unit",
       "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
+      "label": {
+        "en": "Temperature unit",
+        "fr": "Unité de température",
+        "de": "Temperatureinheit",
+        "es": "Unidad de temperatura"
+      },
       "required": false,
       "default": "celsius",
       "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
+        {
+          "value": "celsius",
+          "label": {
+            "en": "Celsius",
+            "fr": "Celsius",
+            "de": "Celsius",
+            "es": "Celsius"
+          }
+        },
+        {
+          "value": "fahrenheit",
+          "label": {
+            "en": "Fahrenheit",
+            "fr": "Fahrenheit",
+            "de": "Fahrenheit",
+            "es": "Fahrenheit"
+          }
+        }
       ]
     },
     {
       "key": "poll_frequency",
       "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "label": {
+        "en": "Refresh interval (s)",
+        "fr": "Intervalle de rafraîchissement (s)",
+        "de": "Aktualisierungsintervall (s)",
+        "es": "Intervalo de actualización (s)"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "How often the cloud is read, in seconds (one minute minimum).",
+        "fr": "Fréquence de lecture du cloud, en secondes (une minute minimum).",
+        "de": "Wie oft die Cloud gelesen wird, in Sekunden (mindestens eine Minute).",
+        "es": "Frecuencia de lectura de la nube, en segundos (mínimo un minuto)."
       },
       "required": false,
       "default": 300,
       "min": 60,
       "max": 3600
+    },
+    {
+      "key": "vacation_days",
+      "type": "number",
+      "label": {
+        "en": "Vacation duration (days)",
+        "fr": "Durée des vacances (jours)",
+        "de": "Urlaubsdauer (Tage)",
+        "es": "Duración de vacaciones (días)"
+      },
+      "description": {
+        "en": "Days the vacation or guest mode lasts when a scene or the device does not give a duration.",
+        "fr": "Jours de durée du mode vacances ou invités quand aucune durée n'est donnée.",
+        "de": "Dauer des Urlaubs- oder Gästemodus in Tagen, wenn keine Dauer angegeben ist.",
+        "es": "Días que dura el modo vacaciones o invitados si no se indica duración."
+      },
+      "required": false,
+      "default": 14,
+      "min": 1,
+      "max": 100
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
+      "key": "test_connection",
+      "label": {
+        "en": "Test the connection",
+        "fr": "Tester la connexion",
+        "de": "Verbindung testen",
+        "es": "Probar la conexión"
+      },
       "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "mode_changed",
+      "label": {
+        "en": "Mode changed",
+        "fr": "Mode modifié",
+        "de": "Modus geändert",
+        "es": "Modo cambiado"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "A water heater switched to another mode (vacation, hybrid...).",
+        "fr": "Un chauffe-eau est passé dans un autre mode (vacances, hybride...).",
+        "de": "Ein Warmwasserbereiter hat den Modus gewechselt (Urlaub, Hybrid...).",
+        "es": "Un calentador cambió de modo (vacaciones, híbrido...)."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
+          "label": {
+            "en": "Water heater",
+            "fr": "Chauffe-eau",
+            "de": "Warmwasserbereiter",
+            "es": "Calentador"
+          },
+          "required": false
         },
         {
-          "key": "target",
+          "key": "mode",
           "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "label": {
+            "en": "New mode",
+            "fr": "Nouveau mode",
+            "de": "Neuer Modus",
+            "es": "Nuevo modo"
+          },
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            {
+              "value": "ELECTRIC",
+              "label": {
+                "en": "Electric",
+                "fr": "Électrique",
+                "de": "Elektrisch",
+                "es": "Eléctrico"
+              }
+            },
+            {
+              "value": "HEAT_PUMP",
+              "label": {
+                "en": "Heat pump",
+                "fr": "Pompe à chaleur",
+                "de": "Wärmepumpe",
+                "es": "Bomba de calor"
+              }
+            },
+            {
+              "value": "HYBRID",
+              "label": {
+                "en": "Hybrid",
+                "fr": "Hybride",
+                "de": "Hybrid",
+                "es": "Híbrido"
+              }
+            },
+            {
+              "value": "VACATION",
+              "label": {
+                "en": "Vacation",
+                "fr": "Vacances",
+                "de": "Urlaub",
+                "es": "Vacaciones"
+              }
+            },
+            {
+              "value": "GUEST",
+              "label": {
+                "en": "Guest",
+                "fr": "Invités",
+                "de": "Gäste",
+                "es": "Invitados"
+              }
+            }
           ]
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "mode",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "New mode",
+            "fr": "Nouveau mode",
+            "de": "Neuer Modus",
+            "es": "Nuevo modo"
+          }
+        },
+        {
+          "key": "previous_mode",
+          "type": "string",
+          "label": {
+            "en": "Previous mode",
+            "fr": "Mode précédent",
+            "de": "Vorheriger Modus",
+            "es": "Modo anterior"
+          }
+        }
+      ]
+    },
+    {
+      "key": "heater_offline",
+      "label": {
+        "en": "Water heater offline",
+        "fr": "Chauffe-eau hors ligne",
+        "de": "Warmwasserbereiter offline",
+        "es": "Calentador sin conexión"
+      },
+      "description": {
+        "en": "A water heater lost its connection to the A. O. Smith cloud.",
+        "fr": "Un chauffe-eau a perdu sa connexion au cloud A. O. Smith.",
+        "de": "Ein Warmwasserbereiter hat die Verbindung zur A. O. Smith-Cloud verloren.",
+        "es": "Un calentador perdió la conexión con la nube de A. O. Smith."
+      },
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Water heater",
+            "fr": "Chauffe-eau",
+            "de": "Warmwasserbereiter",
+            "es": "Calentador"
+          },
+          "required": false
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "set_temperature",
+      "label": {
+        "en": "Set the target temperature",
+        "fr": "Régler la température cible",
+        "de": "Zieltemperatur einstellen",
+        "es": "Ajustar la temperatura objetivo"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "Set the target water temperature, in the unit chosen in the configuration.",
+        "fr": "Règle la température d'eau cible, dans l'unité choisie dans la configuration.",
+        "de": "Stellt die Zieltemperatur ein, in der konfigurierten Einheit.",
+        "es": "Ajusta la temperatura objetivo, en la unidad elegida en la configuración."
+      },
+      "timeout_seconds": 30,
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "label": {
+            "en": "Water heater",
+            "fr": "Chauffe-eau",
+            "de": "Warmwasserbereiter",
+            "es": "Calentador"
+          },
           "required": true
+        },
+        {
+          "key": "temperature",
+          "type": "number",
+          "label": {
+            "en": "Temperature",
+            "fr": "Température",
+            "de": "Temperatur",
+            "es": "Temperatura"
+          },
+          "required": true,
+          "min": 30,
+          "max": 140
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
-          "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "key": "temperature",
+          "type": "number",
+          "label": {
+            "en": "Temperature set",
+            "fr": "Température réglée",
+            "de": "Eingestellte Temperatur",
+            "es": "Temperatura ajustada"
+          }
+        }
+      ]
+    },
+    {
+      "key": "set_mode",
+      "label": {
+        "en": "Set the mode",
+        "fr": "Changer le mode",
+        "de": "Modus ändern",
+        "es": "Cambiar el modo"
+      },
+      "description": {
+        "en": "Switch a water heater to a mode, vacation included.",
+        "fr": "Passe un chauffe-eau dans un mode, y compris vacances.",
+        "de": "Schaltet einen Warmwasserbereiter in einen Modus, auch Urlaub.",
+        "es": "Cambia un calentador a un modo, incluido vacaciones."
+      },
+      "timeout_seconds": 30,
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Water heater",
+            "fr": "Chauffe-eau",
+            "de": "Warmwasserbereiter",
+            "es": "Calentador"
+          },
+          "required": true
+        },
+        {
+          "key": "mode",
+          "type": "select",
+          "label": {
+            "en": "Mode",
+            "fr": "Mode",
+            "de": "Modus",
+            "es": "Modo"
+          },
+          "required": true,
+          "options": [
+            {
+              "value": "ELECTRIC",
+              "label": {
+                "en": "Electric",
+                "fr": "Électrique",
+                "de": "Elektrisch",
+                "es": "Eléctrico"
+              }
+            },
+            {
+              "value": "HEAT_PUMP",
+              "label": {
+                "en": "Heat pump",
+                "fr": "Pompe à chaleur",
+                "de": "Wärmepumpe",
+                "es": "Bomba de calor"
+              }
+            },
+            {
+              "value": "HYBRID",
+              "label": {
+                "en": "Hybrid",
+                "fr": "Hybride",
+                "de": "Hybrid",
+                "es": "Híbrido"
+              }
+            },
+            {
+              "value": "VACATION",
+              "label": {
+                "en": "Vacation",
+                "fr": "Vacances",
+                "de": "Urlaub",
+                "es": "Vacaciones"
+              }
+            },
+            {
+              "value": "GUEST",
+              "label": {
+                "en": "Guest",
+                "fr": "Invités",
+                "de": "Gäste",
+                "es": "Invitados"
+              }
+            }
+          ]
+        },
+        {
+          "key": "days",
+          "type": "number",
+          "label": {
+            "en": "Duration (days)",
+            "fr": "Durée (jours)",
+            "de": "Dauer (Tage)",
+            "es": "Duración (días)"
+          },
+          "description": {
+            "en": "For vacation and guest modes; default from the configuration.",
+            "fr": "Pour les modes vacances et invités ; défaut de la configuration.",
+            "de": "Für Urlaubs- und Gästemodus; Standard aus der Konfiguration.",
+            "es": "Para vacaciones e invitados; por defecto el de la configuración."
+          },
+          "required": false,
+          "min": 1,
+          "max": 100
+        }
+      ],
+      "outputs": [
+        {
+          "key": "mode",
+          "type": "string",
+          "label": {
+            "en": "Mode set",
+            "fr": "Mode réglé",
+            "de": "Eingestellter Modus",
+            "es": "Modo ajustado"
+          }
+        }
+      ]
+    },
+    {
+      "key": "refresh",
+      "label": {
+        "en": "Refresh the water heaters",
+        "fr": "Rafraîchir les chauffe-eau",
+        "de": "Warmwasserbereiter aktualisieren",
+        "es": "Actualizar los calentadores"
+      },
+      "description": {
+        "en": "Read the A. O. Smith cloud now.",
+        "fr": "Lit le cloud A. O. Smith maintenant.",
+        "de": "Liest die A. O. Smith-Cloud jetzt.",
+        "es": "Lee la nube de A. O. Smith ahora."
+      },
+      "timeout_seconds": 30,
+      "fields": [],
+      "outputs": [
+        {
+          "key": "heaters",
+          "type": "number",
+          "label": {
+            "en": "Water heaters found",
+            "fr": "Chauffe-eau trouvés",
+            "de": "Gefundene Warmwasserbereiter",
+            "es": "Calentadores encontrados"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "water_heaters",
+      "label": {
+        "en": "Water heaters",
+        "fr": "Chauffe-eau",
+        "de": "Warmwasserbereiter",
+        "es": "Calentadores"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "Temperature, hot water, mode and connection of your water heaters.",
+        "fr": "Température, eau chaude, mode et connexion de vos chauffe-eau.",
+        "de": "Temperatur, Warmwasser, Modus und Verbindung Ihrer Warmwasserbereiter.",
+        "es": "Temperatura, agua caliente, modo y conexión de sus calentadores."
+      },
+      "icon": "droplet",
+      "action_timeout_seconds": 30
     }
   ]
 }

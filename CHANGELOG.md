@@ -13,5 +13,16 @@ the notes of the version's GitHub Release.
 ### Added
 
 - First version of the A. O. Smith integration, created from the Gladys JavaScript template.
+- Water heaters of an A. O. Smith account (cloud): target temperature, mode (electric, heat pump, hybrid, vacation, guest) and remaining hot water.
+- Scene triggers `mode_changed` and `heater_offline`, scene actions `set_temperature`, `set_mode` and `refresh`, and the `water_heaters` dashboard widget.
+- Documentation and manifest texts in English, French, German and Spanish; a cover drawn for the integration.
+
+### Changed
+
+- The SDK `@gladysassistant/integration-sdk` was already at its latest version (0.16.1).
+
+### Removed
+
+- The demo devices, weather example, and demo scene entries of the template.
 
 [Unreleased]: https://github.com/gboulvin/gladys-a-o-smith/commits/main

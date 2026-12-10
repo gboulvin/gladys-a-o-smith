@@ -1,153 +1,225 @@
 // -----------------------------------------------------------------------------
-// Device registry.
+// Device service: the cloud client, a cache of the heaters, and the glue with
+// Gladys (discovery, states, commands, scene events).
 //
-// Add or remove device types here. Each device lives in its own file and
-// exposes the same shape:
-//   - key                        : short identifier (used in logs)
-//   - deviceExternalId(gladys)   : the device external_id (for dispatch)
-//   - buildDevice(gladys, config): the discovery payload sent to Gladys. Every
-//     feature carries `name`, `min`, `max`, `read_only` and `has_feedback`,
-//     even a text or image one (min: 0, max: 0): see switchDevice.js
-//   - onPoll(gladys, config)      (optional): periodic read, for a device
-//     published with a `poll_frequency` (see createPoller below)
-//   - onSetValue(gladys, {...})   (optional): run a user command
-//   - onGetImage(gladys, {...})   (optional): fresh camera capture, resolved
-//     as an `image/jpg;base64,...` string (cameras only)
-//   - startPush(gladys, config)   (optional): subscribe to a real-time stream
-//   - transport(gladys, config)   (optional): effective transport of the
-//     device, shown as a badge in Gladys. Either a plain string ('local' |
-//     'cloud' | 'unreachable') or an object `{ transport, degraded, message }`
-//     to also flag the "works, but not nominal" state (orange dot + tooltip)
-//   - identify(gladys, {...})     (optional): make the physical device signal
-//     itself (blink...), used by the `identify` manifest action
-//   - actions                     (optional): manifest action handlers, keyed
-//     by the action `key` declared in gladys-assistant-integration.json
-//   - sceneTriggers               (optional): keys of the manifest
-//     `scene_triggers` the device fires with `gladys.publishSceneEvent`
+// One cloud call reads ALL the heaters of the account. Gladys polls every
+// device once a minute: the service answers those polls from its cache and
+// only calls the cloud again once the configured interval (`poll_frequency`)
+// has elapsed, so a slow interval does not multiply the calls by the number
+// of heaters.
 // -----------------------------------------------------------------------------
 
-import { DEVICE_POLL_FREQUENCIES } from '@gladysassistant/integration-sdk';
-import { weatherStation } from './weatherStation.js';
-import { switchDevice } from './switchDevice.js';
-import { light } from './light.js';
-import { plug } from './plug.js';
-import { motionSensor } from './motionSensor.js';
-import { camera } from './camera.js';
+import { createLogger } from '@gladysassistant/integration-sdk';
+import {
+  FEATURE,
+  MODES,
+  buildDevice,
+  buildModeInput,
+  buildStates,
+  deviceIds,
+  fromDisplayUnit,
+  modeKeyOf,
+} from './waterHeater.js';
 
-export const DEVICE_BLUEPRINTS = [weatherStation, switchDevice, light, plug, motionSensor, camera];
+const logger = createLogger({ name: 'devices' });
 
-// Every scene trigger key the devices fire: each one must be declared in the
-// manifest `scene_triggers` field, or the core answers 404 (see the tests).
-export const SCENE_TRIGGER_KEYS = DEVICE_BLUEPRINTS.flatMap((bp) => bp.sceneTriggers ?? []);
-
-/**
- * Build the discovery payload for Gladys (all devices).
- */
-export function buildDiscoveredDevices(gladys, config) {
-  return DEVICE_BLUEPRINTS.map((bp) => bp.buildDevice(gladys, config));
-}
-
-/**
- * Find the blueprint that owns a given device, from its external_id
- * (used to route onPoll / onSetValue / onGetImage to the right device).
- */
-export function findBlueprintByDevice(gladys, device) {
-  return DEVICE_BLUEPRINTS.find((bp) => bp.deviceExternalId(gladys) === device.external_id);
-}
+// Scene trigger keys, as declared in the manifest `scene_triggers` field.
+export const MODE_CHANGED_TRIGGER = 'mode_changed';
+export const HEATER_OFFLINE_TRIGGER = 'heater_offline';
+export const SCENE_TRIGGER_KEYS = [MODE_CHANGED_TRIGGER, HEATER_OFFLINE_TRIGGER];
 
 // Gladys' poll ticks drift by a few milliseconds: a read due within the next
 // half-minute runs now, so a 300 s interval does not slip to 360 s.
-const POLL_TOLERANCE_MS = DEVICE_POLL_FREQUENCIES.EVERY_MINUTES / 2;
+const POLL_TOLERANCE_MS = 30_000;
 
 /**
- * Create the `onPoll` dispatcher: route the poll to the owner blueprint, at
- * the refresh interval the user chose (`poll_frequency` config, in seconds).
- *
- * Gladys polls a device at a fixed pace, read once when the device is
- * created and at most once a minute (DEVICE_POLL_FREQUENCIES). The polled
- * devices declare that minute, and the slower interval of the config is
- * applied here by skipping the polls in between: the user can change it at
- * any time, without re-creating the devices.
- *
- * Resolves `true` when the device was read, `false` when the poll was
- * skipped. A read that throws is retried at the next poll.
+ * @param {import('@gladysassistant/integration-sdk').GladysIntegration} gladys
+ * @param {{ client: ReturnType<typeof import('../aosmith.js').createClient>, getConfig: () => object }} deps
  */
-export function createPoller() {
-  const lastReads = new Map();
-  return async function pollDevice(gladys, device, config) {
-    const blueprint = findBlueprintByDevice(gladys, device);
-    if (!blueprint || typeof blueprint.onPoll !== 'function') {
-      return false;
+export function createService(gladys, { client, getConfig }) {
+  /** @type {Map<string, any>} junctionId -> last heater read from the cloud */
+  const heaters = new Map();
+  let lastRead = null;
+  let inflight = null;
+  // Last mode / connection seen per heater, to fire an event on a CHANGE only
+  // (never for the first read after a start).
+  const lastModes = new Map();
+  const lastOnline = new Map();
+
+  const credentials = () => {
+    const { email, password } = getConfig();
+    return { email, password };
+  };
+
+  async function fireEvents(heater) {
+    const ids = deviceIds(gladys, heater.junctionId);
+    const mode = modeKeyOf(heater.data?.mode) ?? heater.data?.mode;
+    const previousMode = lastModes.get(heater.junctionId);
+    if (mode !== undefined) {
+      lastModes.set(heater.junctionId, mode);
+      if (previousMode !== undefined && previousMode !== mode) {
+        await gladys.publishSceneEvent(MODE_CHANGED_TRIGGER, {
+          device: ids.device,
+          mode,
+          previous_mode: previousMode,
+        });
+      }
     }
-    const now = Date.now();
-    const lastRead = lastReads.get(device.external_id);
-    if (
-      lastRead !== undefined &&
-      now - lastRead < config.poll_frequency * 1000 - POLL_TOLERANCE_MS
-    ) {
-      return false;
+    const online = heater.data?.isOnline;
+    if (typeof online === 'boolean') {
+      const wasOnline = lastOnline.get(heater.junctionId);
+      lastOnline.set(heater.junctionId, online);
+      if (wasOnline === true && online === false) {
+        await gladys.publishSceneEvent(HEATER_OFFLINE_TRIGGER, { device: ids.device });
+      }
     }
-    await blueprint.onPoll(gladys, config);
-    lastReads.set(device.external_id, now);
-    return true;
+  }
+
+  async function readCloud() {
+    const list = await client.getDevices(credentials());
+    const config = getConfig();
+    heaters.clear();
+    for (const heater of list) {
+      heaters.set(heater.junctionId, heater);
+    }
+    lastRead = Date.now();
+    for (const heater of list) {
+      try {
+        await gladys.publishChangedStates(buildStates(gladys, heater, config), {
+          heartbeat: 30 * 60 * 1000,
+        });
+        await fireEvents(heater);
+      } catch (err) {
+        logger.error(`Publishing the heater ${heater.junctionId} failed`, err);
+      }
+    }
+    return list;
+  }
+
+  return {
+    heaters: () => [...heaters.values()],
+
+    /** Read the cloud, unless a read is fresh enough (and `force` is unset). */
+    async refresh({ force = false } = {}) {
+      const age = Date.now() - lastRead;
+      if (
+        !force &&
+        lastRead !== null &&
+        age < getConfig().poll_frequency * 1000 - POLL_TOLERANCE_MS
+      ) {
+        return [...heaters.values()];
+      }
+      // Concurrent polls (one per device) share the same cloud call.
+      inflight ??= readCloud().finally(() => {
+        inflight = null;
+      });
+      return inflight;
+    },
+
+    async discover() {
+      const config = getConfig();
+      const list = await this.refresh({ force: true });
+      return list.map((heater) => buildDevice(gladys, heater, config));
+    },
+
+    /** The heater a Gladys device (or an external_id) stands for. */
+    findHeater(externalId) {
+      return [...heaters.values()].find(
+        (heater) => deviceIds(gladys, heater.junctionId).device === externalId,
+      );
+    },
+
+    /** Like findHeater, reading the cloud first after a restart. */
+    async requireHeater(externalId) {
+      if (heaters.size === 0) {
+        await this.refresh({ force: true });
+      }
+      const heater = this.findHeater(externalId);
+      if (!heater) {
+        throw new Error(`Unknown water heater ${externalId}`);
+      }
+      return heater;
+    },
+
+    async setTemperature(externalId, value) {
+      const heater = await this.requireHeater(externalId);
+      const config = getConfig();
+      const fahrenheit = fromDisplayUnit(value, config.unit);
+      const max = heater.data?.temperatureSetpointMaximum;
+      if (max !== undefined && fahrenheit > max) {
+        throw new Error(`The temperature exceeds the maximum of this heater (${max} °F)`);
+      }
+      await client.setSetpoint(credentials(), heater.junctionId, fahrenheit);
+      await gladys.publishState(
+        deviceIds(gladys, heater.junctionId).feature(FEATURE.TARGET_TEMPERATURE),
+        value,
+      );
+    },
+
+    /** `mode` is a key of MODES ('VACATION'...); `days` only matters for timed modes. */
+    async setMode(externalId, mode, days) {
+      const heater = await this.requireHeater(externalId);
+      const input = buildModeInput(heater, mode, days ?? getConfig().vacation_days);
+      if (!input) {
+        throw new Error(`This heater does not offer the mode ${mode}`);
+      }
+      await client.setMode(credentials(), heater.junctionId, input);
+      // Remember it, so the next read does not fire a mode_changed event for
+      // a change the scene (or the user) made itself.
+      lastModes.set(heater.junctionId, mode);
+      await gladys.publishState(
+        deviceIds(gladys, heater.junctionId).feature(FEATURE.MODE),
+        MODES[mode].value,
+      );
+    },
+
+    /** Handler of Gladys' `onSetValue`. */
+    async setValue(device, feature, value) {
+      if (feature.external_id.endsWith(`:${FEATURE.TARGET_TEMPERATURE}`)) {
+        return this.setTemperature(device.external_id, value);
+      }
+      if (feature.external_id.endsWith(`:${FEATURE.MODE}`)) {
+        const mode = Object.keys(MODES).find((key) => MODES[key].value === value);
+        if (!mode) {
+          throw new Error(`Unknown mode value ${value}`);
+        }
+        return this.setMode(device.external_id, mode);
+      }
+      throw new Error(`Feature ${feature.external_id} is read-only`);
+    },
+
+    /** Handler of Gladys' `onPoll`. */
+    async poll() {
+      await this.refresh();
+    },
+
+    forget() {
+      client.reset();
+      lastRead = null;
+    },
   };
 }
 
 /**
- * Build the `publishTransports` payload: one entry per blueprint that reports
- * its effective transport (dual-channel devices). Devices with a single,
- * obvious channel simply do not implement `transport()`.
- *
- * A blueprint returns either a plain transport string, or an object
- * `{ transport, degraded, message }` when it needs to flag a degraded state
- * (SDK v0.7+): "it works, but not in the nominal mode" — e.g. local preferred
- * but refused, falling back to cloud. Entries WITHOUT `degraded` clear a
- * previously published degraded state, so nominal blueprints have nothing
- * special to do.
+ * Handler of the `test_connection` manifest action: read the cloud and say,
+ * under the button, how many heaters the account holds (or why it failed).
  */
-export function buildTransportEntries(gladys, config) {
-  return DEVICE_BLUEPRINTS.filter((bp) => typeof bp.transport === 'function').map((bp) => {
-    const reported = bp.transport(gladys, config);
-    const entry = typeof reported === 'string' ? { transport: reported } : reported;
-    return { external_id: bp.deviceExternalId(gladys), ...entry };
-  });
-}
-
-/**
- * Make a device signal itself (blink...) so the user can spot it among
- * identical hardware. Resolves `false` when the device has no way to.
- *
- * Written once, reached from three surfaces: the `identify` manifest action
- * (Configuration screen), the `identify_device` scene action (src/scenes.js)
- * and the button of the `demo_status` dashboard widget (src/widgets.js).
- */
-export async function signalDevice(gladys, externalId, config) {
-  const blueprint = findBlueprintByDevice(gladys, { external_id: externalId });
-  if (!blueprint || typeof blueprint.identify !== 'function') {
-    return false;
-  }
-  await blueprint.identify(gladys, { config });
-  return true;
-}
-
-/**
- * Handler of the `identify` manifest action: make the chosen device signal
- * itself, and say so under the button.
- *
- * `externalId` comes from the action's dynamic select (`"source": "devices"`
- * in the manifest): the Configuration screen populates the options with the
- * integration's OWN created devices (label = device name, value =
- * external_id), so the user never copies an identifier by hand.
- */
-export async function identifyDevice(gladys, externalId, config) {
-  if (!(await signalDevice(gladys, externalId, config))) {
+export async function testConnection(service) {
+  try {
+    const heaters = await service.refresh({ force: true });
     return {
-      en: 'This device has no way to signal itself.',
-      fr: 'Cet appareil ne peut pas se signaler.',
+      en: `Connected: ${heaters.length} water heater(s) found.`,
+      fr: `Connecté : ${heaters.length} chauffe-eau trouvé(s).`,
+      de: `Verbunden: ${heaters.length} Warmwasserbereiter gefunden.`,
+      es: `Conectado: ${heaters.length} calentador(es) encontrado(s).`,
+    };
+  } catch (err) {
+    logger.error(`Connection test failed: ${err.message}`);
+    return {
+      en: 'Connection failed: check the email and the password.',
+      fr: 'Échec de la connexion : vérifiez l’e-mail et le mot de passe.',
+      de: 'Verbindung fehlgeschlagen: E-Mail und Passwort prüfen.',
+      es: 'Falló la conexión: revise el correo y la contraseña.',
     };
   }
-  return {
-    en: 'Look around: the device is signalling itself.',
-    fr: "Regardez autour de vous : l'appareil se signale.",
-  };
 }
