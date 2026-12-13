@@ -10,6 +10,10 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+### Fixed
+
+- The cover image title no longer overflows the image area.
+
 ## [1.1.0] - 2026-12-10
 
 ### Added

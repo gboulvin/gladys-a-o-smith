@@ -22,7 +22,7 @@
   <!-- flame / water drop -->
   <path d="M205 300 c-28 30 -34 52 -12 72 c14 12 38 12 48 -4 c10 -18 -4 -34 -14 -48 c-2 14 -10 18 -14 12 c-6 -10 -2 -22 -8 -32z" fill="#ffd166"/>
   <!-- title -->
-  <text x="340" y="250" font-family="DejaVu Sans, Arial, sans-serif" font-size="78" font-weight="700" fill="#ffffff">A. O. Smith</text>
+  <text x="340" y="250" font-family="DejaVu Sans, Arial, sans-serif" font-size="52" font-weight="700" fill="#ffffff">A. O. Smith</text>
   <text x="344" y="305" font-family="DejaVu Sans, Arial, sans-serif" font-size="30" fill="#cfe0f5">Wi-Fi water heaters</text>
   <rect x="344" y="335" width="150" height="6" rx="3" fill="#c8102e"/>
   <text x="344" y="400" font-family="DejaVu Sans, Arial, sans-serif" font-size="24" fill="#9fb8d8">Gladys Assistant integration</text>
