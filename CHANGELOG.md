@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-13
+
 ### Fixed
 
 - The cover image title no longer overflows the image area.
@@ -31,5 +33,6 @@ the notes of the version's GitHub Release.
 
 - The demo devices, weather example, and demo scene entries of the template.
 
-[Unreleased]: https://github.com/gboulvin/gladys-a-o-smith/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/gboulvin/gladys-a-o-smith/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/gboulvin/gladys-a-o-smith/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/gboulvin/gladys-a-o-smith/releases/tag/v1.1.0
